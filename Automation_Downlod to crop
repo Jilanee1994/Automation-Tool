@@ -1,0 +1,289 @@
+import pandas as pd
+import requests
+import os
+import urllib.parse
+import warnings
+
+# ===== CONFIGURATION =====
+file_path = r
+download_dir = r
+
+# Create download folder if it doesn't exist
+os.makedirs(download_dir, exist_ok=True)
+
+# Suppress SSL warnings (internal certs)
+warnings.filterwarnings("ignore", message="Unverified HTTPS request")
+
+# ===== READ EXCEL =====
+df = pd.read_excel(file_path, header=None)
+links = df[0].dropna()
+
+# ===== DOWNLOAD LOOP =====
+for i, link in enumerate(links, start=1):
+    link = str(link).strip()
+
+    if not link.startswith("http"):
+        print(f"⏭️ Skipping invalid: {link}")
+        continue
+
+    try:
+        response = requests.get(
+            link,
+            verify=False,   # ✅ required for Deere internal API
+            timeout=60
+        )
+        response.raise_for_status()
+
+        # Extract actual filename from fileUrl query param
+        parsed = urllib.parse.urlparse(link)
+        params = urllib.parse.parse_qs(parsed.query)
+        file_url = params.get("fileUrl", ["downloaded_file.pvz"])[0]
+
+        filename = os.path.basename(file_url)
+        save_path = os.path.join(download_dir, filename)
+
+        with open(save_path, "wb") as f:
+            f.write(response.content)
+
+        print(f"✅ {i}. Downloaded: {filename}")
+
+    except Exception as e:
+        print(f"❌ {i}. Failed: {e}")
+
+print("✅ All downloads processed")
+
+
+
+import os
+import time
+import pyautogui
+
+# ================= PATHS =================
+PVZ_DIR = r
+IMAGE_DIR = r
+
+# ================= UI COORDINATES =================
+PARENT_X = 28
+PARENT_Y = 220
+
+# Snapshot crop area
+CROP_X = 400
+CROP_Y = 190
+CROP_W = 1350
+CROP_H = 800
+
+# -------- ISO VIEW COORDINATES --------
+Y_AXIS_X = 150
+Y_AXIS_Y = 180
+
+QUARTER_CUT_X = 220
+QUARTER_CUT_Y = 80
+
+BOUNDARY_OFF_X = 390
+BOUNDARY_OFF_Y = 80
+
+# -------- UNSAVED ANNOTATION "NO" BUTTON --------
+NO_BTN_X = 1000     # <-- PUT "No" BUTTON X HERE
+NO_BTN_Y = 560     # <-- PUT "No" BUTTON Y HERE
+# -------------------------------------
+
+os.makedirs(IMAGE_DIR, exist_ok=True)
+pyautogui.FAILSAFE = True
+pyautogui.PAUSE = 0.3
+
+
+# ================= FUNCTIONS =================
+def open_pvz_and_press_start(filepath):
+    os.startfile(filepath)
+    time.sleep(5)
+    pyautogui.press("enter")
+    time.sleep(6)
+
+
+def select_parent_checkbox():
+    pyautogui.moveTo(PARENT_X, PARENT_Y)
+    pyautogui.leftClick()
+    time.sleep(1)
+
+
+def take_snapshot(filename):
+    pyautogui.screenshot(
+        os.path.join(IMAGE_DIR, filename),
+        region=(CROP_X, CROP_Y, CROP_W, CROP_H)
+    )
+
+
+def take_iso_snapshot(base_name):
+    # ISO view: i → alt → s → i
+    pyautogui.press("i")
+    time.sleep(1)
+
+    pyautogui.press("alt")
+    time.sleep(0.5)
+
+    pyautogui.press("s")
+    time.sleep(0.5)
+
+    pyautogui.press("i")
+    time.sleep(1)
+
+    # Select Y-axis
+    pyautogui.moveTo(Y_AXIS_X, Y_AXIS_Y)
+    pyautogui.leftClick()
+    time.sleep(1)
+
+    # Quarter cut
+    pyautogui.moveTo(QUARTER_CUT_X, QUARTER_CUT_Y)
+    pyautogui.leftClick()
+    time.sleep(1)
+
+    # Show boundary OFF
+    pyautogui.moveTo(BOUNDARY_OFF_X, BOUNDARY_OFF_Y)
+    pyautogui.leftClick()
+    time.sleep(1)
+
+    # ISO Snapshot
+    take_snapshot(f"{base_name}_ISO.png")
+
+
+def close_creo_view():
+    # ✅ Force focus on Creo window
+    pyautogui.click(CROP_X + 100, CROP_Y + 100)
+    time.sleep(0.5)
+
+    # ✅ Alt → F → X (exact sequence you want)
+    pyautogui.press("alt")
+    time.sleep(0.2)
+    pyautogui.press("f")
+    time.sleep(0.2)
+    pyautogui.press("x")
+
+    # ✅ Click "No" button by coordinate
+    time.sleep(1)
+    pyautogui.moveTo(NO_BTN_X, NO_BTN_Y)
+    pyautogui.leftClick()
+
+    time.sleep(3)
+
+
+# ================= MAIN LOOP =================
+for file in os.listdir(PVZ_DIR):
+    if file.lower().endswith(".pvz"):
+        pvz_path = os.path.join(PVZ_DIR, file)
+        base_name = os.path.splitext(file)[0]
+
+        open_pvz_and_press_start(pvz_path)
+        time.sleep(20)
+
+        select_parent_checkbox()
+
+        pyautogui.press("f10")
+        time.sleep(2)
+        pyautogui.press("n")
+        time.sleep(2)
+
+        # TOP snapshot
+        take_snapshot(f"{base_name}_TOP.png")
+
+        # ISO snapshot
+        take_iso_snapshot(base_name)
+
+        # Close Creo
+        close_creo_view()
+
+print("✅ All PVZ files processed successfully (TOP + ISO).")
+Untitled Section
+
+import os
+import time
+import pyautogui
+import xlwings as xw
+from openpyxl import load_workbook
+
+# ================= PATHS =================
+input_excel = r"C:\Users\KZ9NB9W\Downloads\JILANEE\17 aPRIL\As per 13 April Input\file.xlsx"
+image_folder = r"C:\Users\KZ9NB9W\Downloads\Power App Download\Automation Folder\Croped images"
+output_excel = r"C:\Users\KZ9NB9W\Downloads\JILANEE\17 aPRIL\output\file_with_images.xlsx"
+# ================= READ PARTS =================
+wb_in = load_workbook(input_excel, data_only=True)
+ws_in = wb_in.active
+
+parts = []
+for r in range(2, ws_in.max_row + 1):
+    val = ws_in.cell(row=r, column=1).value
+    if val:
+        parts.append(str(val).strip())
+
+wb_in.close()
+
+# ================= OPEN EXCEL UI =================
+app = xw.App(visible=True)
+wb = app.books.add()
+ws = wb.sheets[0]
+ws.name = "Images"
+
+# Basic formatting
+ws.range("A:A").column_width = 5
+ws.range("B:C").column_width = 8
+
+row_idx = 2
+app.activate(steal_focus=True)
+time.sleep(2)
+
+# ================= MAIN LOOP =================
+for part in parts:
+    ws.range(f"A{row_idx}").value = part
+    ws.range(f"{row_idx}:{row_idx}").row_height = 220
+
+    for file in os.listdir(image_folder):
+        if not file.startswith(part) or not file.lower().endswith(".png"):
+            continue
+
+        img_path = os.path.join(image_folder, file)
+
+        if "_ISO" in file:
+            col = "B"
+        elif "_TOP" in file:
+            col = "C"
+        else:
+            continue
+
+        cell = ws.range(f"{col}{row_idx}")
+
+        # ✅ INSERT IMAGE (UI)
+        pic = ws.pictures.add(
+            img_path,
+            left=cell.left,
+            top=cell.top
+        )
+
+        time.sleep(0.8)
+
+        # ✅ SELECT IMAGE
+        pic.api.Select()
+        time.sleep(0.5)
+
+        # ✅ ENSURE EXCEL FOCUS
+        app.activate(steal_focus=True)
+        time.sleep(0.4)
+
+        # ✅ ALT + J + P + P
+        pyautogui.press("alt")
+        time.sleep(0.3)
+        pyautogui.press("j")
+        pyautogui.press("p")
+        time.sleep(0.3)
+        pyautogui.press("p")
+
+        time.sleep(0.8)  # IMPORTANT before next image
+
+        print(f"✅ Processed: {part} → {file}")
+
+    row_idx += 1
+
+# ================= SAVE & CLOSE =================
+wb.save(output_excel)
+wb.close()
+app.quit()
+
+print("✅ ALL IMAGES INSERTED AND FORMATTED SEQUENTIALLY")
