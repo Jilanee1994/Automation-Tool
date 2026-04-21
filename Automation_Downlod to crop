@@ -201,9 +201,9 @@ import xlwings as xw
 from openpyxl import load_workbook
 
 # ================= PATHS =================
-input_excel = r"C:\Users\KZ9NB9W\Downloads\JILANEE\17 aPRIL\As per 13 April Input\file.xlsx"
-image_folder = r"C:\Users\KZ9NB9W\Downloads\Power App Download\Automation Folder\Croped images"
-output_excel = r"C:\Users\KZ9NB9W\Downloads\JILANEE\17 aPRIL\output\file_with_images.xlsx"
+input_excel = r
+image_folder = r
+output_excel = r
 # ================= READ PARTS =================
 wb_in = load_workbook(input_excel, data_only=True)
 ws_in = wb_in.active
